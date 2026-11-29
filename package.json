@@ -1,0 +1,16 @@
+{
+  "name": "aiserversoftware",
+  "version": "0.1.0",
+  "description": "The AI server's program: asks the model on the same machine whether a picture breaks a rule",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "Apache-2.0"
+}

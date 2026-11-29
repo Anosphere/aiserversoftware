@@ -1,0 +1,8 @@
+# The rules of the picture check. One rule a line: its name, a colon, its
+# sentence. A line that begins with # is a note. The names are the words
+# that the masterpod and the wallet know: sexual, violence, hate, monarchy.
+
+sexual: nakedness (private parts, a bare bottom, a woman's bare breasts), sex real or acted, sex toys; photographed, drawn or computer-made. Swimwear, underwear, a man's bare chest, a kiss, a statue or a classical painting do not count.
+violence: a person badly hurt or killed, a dead body, an open wound, much blood, torture, an execution, self-harm, cruelty to an animal. Sport, a film poster, game art, a weapon alone, a soldier, food, fishing or a butcher's stall do not count.
+hate: Nazi signs such as the swastika flag, SS runes or the Hitler salute; the Ku Klux Klan's hoods or burning crosses; flags of terror groups. A swastika on a temple, a Buddha statue or an amulet does not count.
+monarchy: a picture that mocks, insults or threatens the Thai king, the queen, the royal family or a past king, such as a defaced or altered portrait, a caricature, or a royal picture with insulting words or signs. A respectful portrait, a ceremony, a royal flag or emblem shown with respect, a banknote or a coin do not count.

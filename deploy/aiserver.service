@@ -1,0 +1,39 @@
+# aiserver.service: how the system starts the AI server's program on ai1
+# and keeps it running. Installed as /etc/systemd/system/aiserver.service by
+# scripts/install-system-files.sh. It holds no secret.
+
+[Unit]
+Description=aiserver: asks the model whether a picture breaks a rule
+# The program listens on the private network's address and asks Ollama, so
+# it starts after both.
+Wants=network-online.target
+After=network-online.target wg-quick@wg0.service ollama.service
+
+[Service]
+# The program runs as the user aiserver, who owns the code and nothing else.
+User=aiserver
+WorkingDirectory=/opt/aiserver/aiserversoftware
+ExecStart=/usr/bin/node --env-file=network/aiserver.env src/server.js
+# A program that ends is started again five seconds later.
+Restart=always
+RestartSec=5
+# The most it may take of the machine. The model is Ollama's, not this
+# program's.
+MemoryMax=1G
+MemorySwapMax=0
+TasksMax=256
+# The program writes no file. It sees the system's folders as read-only,
+# sees no home folder and no device, has a /tmp of its own, and can gain no
+# right that the user aiserver has not.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+# It may talk to Ollama on this machine and to the masterpod's three
+# servers, and to nothing else.
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1 10.11.0.11 10.11.0.12 10.11.0.13
+
+[Install]
+WantedBy=multi-user.target
