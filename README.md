@@ -3,15 +3,15 @@
 The AI server's program: it asks the model on the same machine whether a
 picture breaks a rule.
 
-It is the second half of the picture check for a public chat room's
-picture. With the check switched on, when the creator of a public room
-sets its picture, the masterpod does not store the bytes that came. It
-first has the picture drawn again as a fresh JPEG on a small server of
-its own, `redraw1` (the repository `redrawsoftware`). It then sends that
-JPEG to this program, which runs on a second server, `ai1`, beside
-Ollama and the model Gemma 4 26B. The program asks the model whether one
-of the rules of `rules.txt` applies, and answers pass or stop. The
-masterpod stores the redrawn JPEG only on a pass.
+It is the second half of the masterpod's picture check. With the check
+switched on, the masterpod does not store the bytes of a picture that
+came for a public chat room or for a post on a site. It first has the
+picture drawn again as a fresh JPEG on a small server of its own,
+`redraw1` (the repository `redrawsoftware`). It then sends that JPEG to
+this program, which runs on a second server, `ai1`, beside Ollama and
+the model Gemma 4 26B. The program asks the model whether one of the
+rules of `rules.txt` applies, and answers pass or stop. The masterpod
+keeps the redrawn JPEG only on a pass.
 
 Why a program of ours stands in front of the model. Ollama, which runs
 the model, has no login and answers whatever it is asked. So Ollama
@@ -66,28 +66,11 @@ tried by hand. In the plan's trial a small model once stopped a harmless
 picture, by a harmless rule made up for the trial. The rule `monarchy`
 is the weakest of the four. The program is no check for known pictures
 of child abuse: every sexual picture is stopped by the one rule,
-whatever the age of the people in it. Section 8 of `docs/schemas.md` has
-the whole list.
+whatever the age of the people in it. The whole list is in
+`docs/schemas.md`, an old paper, under "What it does not do".
 
 It is written with Node's own `http` and `fetch` and has no package at
 all. Nothing is installed for it, and it has no lock file.
-
-The plan it is built from is `forclaude/image-scanner-plan-1.md`, beside
-the repositories (FINAL, 2026-11-28); this repository is that plan's
-step 2. The record is `docs/schemas.md`: the route, the settings, the
-rules, Ollama, the server's files, and the notes of the build.
-
-The program ran on the build's Mac, on 127.0.0.1, against a stand-in for
-Ollama that gives every kind of answer (`docs/schemas.md`, Notes). The
-build itself started no Ollama. By the plan, the same code ran in the
-planning of 2026-11-28 against a real Ollama 0.40.19 with a small model,
-`gemma4:12b-it-qat`, on a Mac. Nothing in this repository has run on
-`ai1`, with the server's model, with systemd, with WireGuard or behind a
-firewall: the walk under "The server" is the first run of all of that.
-When this repository was first committed, the redraw program was
-committed, the masterpod's part and the wallet's part of the plan were
-not built, and `ai1` stood with Ubuntu, the card's driver, Ollama and
-the model's file, and with none of our programs.
 
 ## What is in it
 
@@ -103,9 +86,16 @@ the model's file, and with none of our programs.
 | `scripts/install-system-files.sh` | puts both in place and restarts |
 | `scripts/private-network.sh` | this machine's side of the private network; the same file as in `redrawsoftware` |
 | `scripts/add-peer-on-a-database-server.sh` | prod1, prod2 and prod3's side of it; the same file as in `redrawsoftware` |
-| `docs/schemas.md` | the record |
+| `docs/schemas.md` | an old paper, frozen: see the last part |
 
-## The route
+## The routes
+
+| Route | Who may call it | What it does |
+| --- | --- | --- |
+| `POST /check-picture` | whoever reaches the port: on `ai1` the masterpod's three servers alone | Asks the model whether a rule applies to one JPEG, and answers pass, or stop with the rule's name. |
+| `GET /health` | the same | Says whether the model is loaded and can see pictures, and whether all of it is in the card's memory. |
+
+The bodies and the answers:
 
 ```text
 POST /check-picture   body { "contentType": "image/jpeg", "image": "<the JPEG, base64>" }
@@ -147,8 +137,8 @@ where judging is slow, or that Ollama did not say where the model is
 
 The program has no login and no TLS. On the server it listens on the
 private network's address alone, and the machine's firewall lets the
-port in from the masterpod's three servers only. By the plan the
-masterpod waits fifteen seconds for an answer.
+port in from the masterpod's three servers only. The masterpod waits
+fifteen seconds for an answer.
 
 ## The settings
 
@@ -199,7 +189,7 @@ How a rule is changed or added:
 1. Change its line in `rules.txt`, or add one more line. A name is 2 to
    20 small letters, `a` to `z`. The name `none` is not taken, and no
    name twice. All names and sentences together may have 6,000
-   characters; the four of the first commit have 1,011.
+   characters; the four have 1,011.
 2. To see that the program can read the file, before the commit: start
    the program anew on this machine, as "Running it on this machine"
    says. It needs no Ollama for this. A file that is right gives the
@@ -221,15 +211,14 @@ part of this ran on a made-up machine, with a stand-in for systemd that
 says `activating`; what the unit does is read from the unit, not tried.
 
 The masterpod is not touched by a change of the rules. The four names
-are the words that the masterpod and the wallet know. What that means is
-the plan's; when this was written, the masterpod's part and the wallet's
-part were not built. The masterpod hands the name of the rule that
-stopped a picture on to the phone (`422 picture stopped: <name>`), and
-it takes any name of 2 to 20 small letters. The wallet has a sentence of
-its own for `sexual`, for `violence` and for `hate`. For `monarchy`, and
-for any name it does not know, it shows its general sentence ("The
-picture check stopped this picture. Please pick another picture."), so
-that the wallet accuses nobody of an insult to the monarchy. So a new
+are the words that the masterpod and the wallet know. The masterpod
+hands the name of the rule that stopped a picture on to the phone
+(`422 picture stopped: <name>`), and it takes any name of 2 to 20 small
+letters. The wallet has a sentence of its own for `sexual`, for
+`violence` and for `hate`. For `monarchy`, and for any name it does not
+know, it shows its general sentence (for a room's picture: "The picture
+check stopped this picture. Please pick another picture."), so that the
+wallet accuses nobody of an insult to the monarchy. So a new
 rule works at once, with the general sentence. A sentence of its own for
 it is a change of the wallet. A rule that gets another name loses the
 wallet's own sentence the same way.
@@ -238,8 +227,8 @@ This repository is public, so the rules' sentences are public too.
 
 ## Ollama
 
-Ollama runs the model. It is not installed by this repository: it stands
-on `ai1` since the server's first day, 2026-11-28.
+Ollama runs the model. It is not installed by this repository: the
+server's first day put it on `ai1`.
 
 | What | On `ai1` |
 | --- | --- |
@@ -351,14 +340,14 @@ the model is loaded, and `{"error":"model unavailable"}` before.
 
 ## The server
 
-The program is made for the AI server, `ai1`: the server from Hetzner's
-auction with an NVIDIA RTX 4000 SFF Ada. Since its first day it runs
-Ubuntu 24.04 on a mirror of its two disks, with the card's driver,
-Ollama and the model's file; none of that is made by this repository.
-The walk below adds the rest. The server gets the base that `monitor1`
-got: logins by key alone, and a firewall. It joins the private WireGuard
-network `wg0` of the masterpod's three servers, prod1, prod2 and prod3,
-with the address 10.11.0.51. On the server:
+The program runs on the AI server, `ai1`: the server from Hetzner's
+auction with an NVIDIA RTX 4000 SFF Ada. Its first day gave it Ubuntu
+24.04 on a mirror of its two disks, the card's driver, Ollama and the
+model's file; none of that is made by this repository. The walk below
+adds the rest. The server has the base that `monitor1` has: logins by
+key alone, and a firewall. It is on the private WireGuard network `wg0`
+of the masterpod's three servers, prod1, prod2 and prod3, with the
+address 10.11.0.51. On the server:
 
 - The code is the clone of this repository at
   `/opt/aiserver/aiserversoftware`, owned by the system user `aiserver`,
@@ -393,10 +382,10 @@ with the address 10.11.0.51. On the server:
   a picture.
 
 The set-up is ten steps, from the server as its first day left it to the
-look from prod1 and a restart. It is the plan's appendix E.2, line for
-line. The user runs every line, from a Terminal window on the Mac that
-holds the SSH key, and reads what it prints before the next one. Nothing
-runs against a server from a chat. No line holds a dollar sign.
+look from prod1 and a restart. The user runs every line, from a Terminal
+window on the Mac that holds the SSH key, and reads what it prints
+before the next one. Nothing runs against a server from a chat. No line
+holds a dollar sign.
 
 Three kinds of mark stand in the lines, in capitals: `ADDRESS` is this
 machine's public address and `KEY` its public key on the private
@@ -413,54 +402,50 @@ A line that is typed on prod1, prod2 or prod3 asks for that server's
 admin password. Paste back only when a step prints something else than
 its "Right".
 
-Not tried on a real machine: every line of this walk. The three scripts
-that the lines call ran on a made-up machine on the build's Mac, with
-stand-ins for WireGuard, the firewall and systemd; every line passes
-`bash -n` and `dash -n`.
+Every line of this walk has run on the real machines once: it is how
+`ai1` was set up.
 
-Five steps of the walk name a step of "E.1". That is the walk of the
-other new server, `redraw1`: the plan's appendix E.1, which the README
-of `redrawsoftware` holds under "The server", with the same step
-numbers. What those steps bring to this walk:
+Five steps of the walk name a step of the walk of `redraw1`. That is the
+walk of the other server of the picture check, which the README of
+`redrawsoftware` holds under "The server". What those steps bring to
+this walk:
 
-- Step 1 here, "the line of E.1, step 1". The login, with `ai1`'s public
-  address in the place of `ADDRESS`. It asks whether to trust the server
-  only on a Mac that has not logged in to it before: type yes.
+- Step 1 here, "the line of `redraw1`'s step 1". The login, with `ai1`'s
+  public address in the place of `ADDRESS`. It asks whether to trust the
+  server only on a Mac that has not logged in to it before: type yes.
 
 ```text
 ssh -o ServerAliveInterval=20 -i ~/.ssh/estate-bootstrap root@ADDRESS
 ```
 
-- Step 2 here, "Right: as E.1, step 4". Right: `passwordauthentication
-  no`, `kbdinteractiveauthentication no`, a line `permitrootlogin` that
-  ends in `without-password` or `prohibit-password` (the same thing);
-  then `Status: active` and four rules, port 22 and port 51820, each for
-  IPv4 and IPv6. Keep this window open and log in from a second window
-  before you close it. On `ai1` the lines of `apt-get` come first.
-- Step 3 here, "the line of E.1, step 5". Right: `nodejs set on hold.`
-  and a version that begins `v24.`.
-- Step 6 here, "after the look of E.1, step 8". The Mac's own window. A
-  look at the set of the three database servers, before the first of the
-  three lines of step 6. Right: one `Leader`, and the two others
-  running. The plan's section 6 has this look once more after the last
-  of the three lines.
+- Step 2 here, "Right: as `redraw1`'s step 4". Right:
+  `passwordauthentication no`, `kbdinteractiveauthentication no`, a line
+  `permitrootlogin` that ends in `without-password` or
+  `prohibit-password` (the same thing); then `Status: active` and four
+  rules, port 22 and port 51820, each for IPv4 and IPv6. Keep this
+  window open and log in from a second window before you close it. On
+  `ai1` the lines of `apt-get` come first.
+- Step 3 here, "the line of `redraw1`'s step 5". Right: `nodejs set on
+  hold.` and a version that begins `v24.`.
+- Step 6 here, "after the look of `redraw1`'s step 8". The Mac's own
+  window. A look at the set of the three database servers, before the
+  first of the three lines of step 6. Right: one `Leader`, and the two
+  others running. The same look is taken once more after the last of the
+  three lines.
 
 ```text
 ssh -t prod2 'sudo patronictl -c /etc/patroni/patroni.yml list'
 ```
 
-- Step 6 here, "as E.1, step 9". The line runs three times: as it stands
-  for prod1, then with `prod2` in the place of `prod1`, then with
+- Step 6 here, "as `redraw1`'s step 9". The line runs three times: as it
+  stands for prod1, then with `prod2` in the place of `prod1`, then with
   `prod3`. The first printed line is that server's public address, the
   second its public key: keep both for step 7. Right after them:
-  `/tmp/add-peer.sh: OK`, and then what step 6 names. Right is a second
-  number that is one higher than the first: `7` and `8` when `ai1` is
-  the first of the two new machines (seven is what prod3 had on
-  2026-11-21). A line that begins `STOP:` means nothing was changed:
-  paste it.
-- Step 7 here, "Right: as E.1, step 10". Right: its settings, with no
-  private key among them; then `prod1: reached`, `prod2: reached`,
-  `prod3: reached` and `reached 3 of 3`.
+  `/tmp/add-peer.sh: OK`, and then what step 6 names. A line that begins
+  `STOP:` means nothing was changed: paste it.
+- Step 7 here, "Right: as `redraw1`'s step 10". Right: its settings,
+  with no private key among them; then `prod1: reached`, `prod2:
+  reached`, `prod3: reached` and `reached 3 of 3`.
 
 Before the first line: this repository is on GitHub's `main`, at
 `https://github.com/Anosphere/aiserversoftware.git`, and the server's
@@ -468,17 +453,16 @@ first day is done: the server runs Ubuntu 24.04 with the NVIDIA driver
 and Ollama 0.40.19, and the model's file is on its disk. The first day's
 own list is kept with the plan's tools,
 `forclaude/image-scanner-plan-1-tools/first-day/ai1-first-day-list.txt`.
-It was run on 2026-11-28.
 
-1. Log in, with the line of E.1, step 1, and `ai1`'s address.
+1. Log in, with the line of `redraw1`'s step 1, and `ai1`'s address.
 
-2. Logins by key alone, the firewall, git. Right: as E.1, step 4.
+2. Logins by key alone, the firewall, git. Right: as `redraw1`'s step 4.
 
 ```text
 apt-get install -y ufw git && { echo 'PasswordAuthentication no'; echo 'KbdInteractiveAuthentication no'; echo 'PermitRootLogin prohibit-password'; } > /etc/ssh/sshd_config.d/10-key-only.conf && sshd -t && systemctl reload ssh && sshd -T | grep -E '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin) ' && ufw default deny incoming && ufw default allow outgoing && ufw allow 22/tcp && ufw allow 51820/udp && ufw --force enable && ufw status
 ```
 
-3. Node.js 24: the line of E.1, step 5, without `git`.
+3. Node.js 24: the line of `redraw1`'s step 5, without `git`.
 
 ```text
 curl -fsSL https://deb.nodesource.com/setup_24.x -o /tmp/nodesource-setup.sh && bash /tmp/nodesource-setup.sh && apt-get install -y nodejs && apt-mark hold nodejs && node -v
@@ -498,15 +482,16 @@ useradd --system --create-home --home-dir /opt/aiserver --shell /usr/sbin/nologi
 cd /opt/aiserver/aiserversoftware && sh scripts/private-network.sh key
 ```
 
-6. The Mac's own window, three times, as E.1, step 9, after the look of E.1, step
-   8. Right: `peers before: 8, now: 9` when `redraw1` was first, a line with `KEY`
-   and `10.11.0.51/32`, and `added: ai1 as 10.11.0.51`.
+6. The Mac's own window, three times, as `redraw1`'s step 9, after the look of
+   `redraw1`'s step 8. Right: a line `peers before:` with two numbers, the second
+   one higher than the first, a line with `KEY` and `10.11.0.51/32`, and
+   `added: ai1 as 10.11.0.51`.
 
 ```text
 ssh -G prod1 | grep -i '^hostname '; ssh -t prod1 'sudo wg show wg0 public-key; curl -fsSL -o /tmp/add-peer.sh https://raw.githubusercontent.com/Anosphere/aiserversoftware/main/scripts/add-peer-on-a-database-server.sh && echo "SHA256  /tmp/add-peer.sh" | sha256sum -c && sudo sh /tmp/add-peer.sh ai1 10.11.0.51 ADDRESS KEY'
 ```
 
-7. The window of `ai1`. It joins the network. Right: as E.1, step 10.
+7. The window of `ai1`. It joins the network. Right: as `redraw1`'s step 10.
 
 ```text
 cd /opt/aiserver/aiserversoftware && sh scripts/private-network.sh join 10.11.0.51 PROD1ADDRESS PROD1KEY PROD2ADDRESS PROD2KEY PROD3ADDRESS PROD3KEY
@@ -545,3 +530,12 @@ program's first look finds it.
 ```text
 runuser -l aiserver -s /bin/bash -c 'cd /opt/aiserver/aiserversoftware && git pull --ff-only' && cd /opt/aiserver/aiserversoftware && sh scripts/install-system-files.sh
 ```
+
+## Old papers
+
+`docs/schemas.md` was the record until December 2026: the route, the
+settings, the rules, Ollama, the server's files, and the notes of the
+build. It is frozen: nothing is added to it, and where it and the code
+differ, the code is right. The plan that this repository was built from
+is `forclaude/image-scanner-plan-1.md`, beside the repositories: it
+tells why the picture check is built the way it is.
