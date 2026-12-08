@@ -1,7 +1,8 @@
 # aiserversoftware
 
 The AI server's program: it asks the model on the same machine whether a
-picture breaks a rule.
+picture breaks a rule, and it does the model's part of the work on
+keepers, the photos that a member keeps for a long time.
 
 It is the second half of the masterpod's picture check. With the check
 switched on, the masterpod does not store the bytes of a picture that
@@ -13,19 +14,27 @@ the model Gemma 4 26B. The program asks the model whether one of the
 rules of `rules.txt` applies, and answers pass or stop. The masterpod
 keeps the redrawn JPEG only on a pass.
 
+Three more routes work on keepers. For one keeper's picture the model
+writes a few tags and a short text, and SigLIP 2, a second model on this
+machine, makes 1,152 numbers of the picture. For a search, SigLIP 2
+makes the numbers of the search's words: a picture is close to the words
+when its numbers are close to theirs. And the model reads what the rows
+of some keepers hold and names the rows that fit the search. The rules
+of `rules.txt` are not asked for a keeper.
+
 Why a program of ours stands in front of the model. Ollama, which runs
 the model, has no login and answers whatever it is asked. So Ollama
 listens on 127.0.0.1 of `ai1` alone, and this small program is the only
-way to it from another machine. It has one route for pictures and one
-question for the model; a second route only says whether the model is
-there. The rules are a file of this repository, never a part of a
-request. The model's answer is forced into one of two forms and then
-read strictly. A failure of Ollama or of the model is answered as
-"unavailable", and a failure of this program as "failed": never as a
-pass. On the server the program may talk to Ollama on its own machine
-and to the masterpod's three servers, and to nothing else. The verdict
-never passes through `redraw1`, and the two new servers never talk to
-each other.
+way to it from another machine. It has four routes that ask, each with
+one question of its own, and a fifth that only says whether the model is
+there. The rules and the instructions to the model are files of this
+repository, never a part of a request. Each answer of the model is
+forced into a form and then read strictly. A failure of Ollama or of the
+model is answered as "unavailable", and a failure of this program as
+"failed": never as a pass. On the server the program may talk to Ollama
+and to SigLIP 2's program on its own machine and to the masterpod's
+three servers, and to nothing else. The verdict never passes through
+`redraw1`, and the two new servers never talk to each other.
 
 What it does with a picture:
 
@@ -45,8 +54,9 @@ What it does with a picture:
   that names a rule, a stop that names none, a third field, a name
   written twice, words, a cut answer, no answer in twelve seconds, an
   error of Ollama.
-- One picture is judged at a time, as Ollama is set. Six more may wait.
-  A further one is told `busy` at once.
+- One picture is judged at a time, as Ollama is set. Six more requests
+  may wait: pictures to check, keepers and readings wait in one line. A
+  further one is told `busy` at once.
 - A caller that goes away takes its picture with it: the request to
   Ollama is ended.
 - Every ten seconds the program looks after the model: it asks Ollama
@@ -60,6 +70,50 @@ What it does with a picture:
   at most one line a picture: the verdict, the rule and the
   milliseconds, or why no verdict came.
 
+What it does with a keeper:
+
+- `POST /describe-keeper` takes one JPEG, as base64, as a picture to
+  check is taken, of at most 4,194,304 bytes. At the same moment it asks
+  Ollama and SigLIP 2's program. Ollama gets the keeper's instructions,
+  the words "Describe this photo." with the picture, at most 220 tokens
+  of answer, and the form of the answer: tags and a text. SigLIP 2's
+  program gets the picture's bytes; it takes a JPEG of at most 720
+  pixels a side.
+- The model's answer is taken only in its form: 1 to 12 tags of at most
+  60 characters each, and a text of 1 to 1,000 characters, none of them
+  of spaces alone. The words are handed on as the model wrote them.
+  Anything else is answered `503 model unavailable`, a cut answer among
+  it.
+- `POST /number-search-words` asks SigLIP 2's program alone, for a text
+  of 1 to 1,000 characters. The model is not asked.
+- `POST /read-keepers` takes what is looked for, the member's tags that
+  the search names, and 1 to 35 rows, each with the member's own tags,
+  the model's tags and the model's text. A request past a bound is
+  refused; the bounds are in the table of the answers. The model gets
+  the instructions for a reading, then what is looked for, the named
+  tags, and one numbered line a row, with at most 200 tokens of answer.
+  The instructions say that a member's own tags are facts about the
+  photo.
+- It answers the places of the rows that fit, counted from 1, in the
+  model's order. A place that the model names twice counts once, and a
+  number that is no place of a row is left out.
+- Both requests to Ollama carry `"truncate": false` and
+  `"shift": false`, so that Ollama shortens nothing. By Ollama's source
+  at version 0.40.19, a request that does not fit into the model's 4,096
+  tokens is then refused by Ollama, and the program answers
+  `503 model unavailable`. No answer comes from a request of which the
+  model saw only a part.
+- A keeper and a reading wait for the model in the line of the pictures
+  that are checked. A keeper counts in that line until Ollama has
+  answered, whatever SigLIP 2's program does. A search's words do not
+  wait there: SigLIP 2's program has a row of its own, in which seven
+  searches' words may be at one time.
+- It keeps no picture and no row. Its log holds at most one line a
+  request: the milliseconds and the counts, or why no answer came, and
+  no word of a picture, of the model's words, of a search or of a row.
+  Of an error of Ollama's it holds the status alone, and whether Ollama
+  said that the request does not fit.
+
 What it does not do. It judges with a model, and a model is wrong at
 times. Nothing here measures how often: by the plan the picture check is
 tried by hand. In the plan's trial a small model once stopped a harmless
@@ -67,23 +121,31 @@ picture, by a harmless rule made up for the trial. The rule `monarchy`
 is the weakest of the four. The program is no check for known pictures
 of child abuse: every sexual picture is stopped by the one rule,
 whatever the age of the people in it. The whole list is in
-`docs/schemas.md`, an old paper, under "What it does not do".
+`docs/schemas.md`, an old paper, under "What it does not do". What the
+model writes about a keeper is not checked by anything, and neither is
+its reading: a search can leave out a keeper that fits.
 
-It is written with Node's own `http` and `fetch` and has no package at
-all. Nothing is installed for it, and it has no lock file.
+The program of `src/` is written with Node's own `http` and `fetch` and
+has no package at all. SigLIP 2's program, in `siglip/`, has three
+packages and a lock file.
 
 ## What is in it
 
 | File | What it is |
 | --- | --- |
 | `rules.txt` | the rules, one a line |
-| `src/server.js` | the HTTP server, the wait for the model, the call to Ollama |
-| `src/judge.js` | the question to the model and the reading of its answer |
+| `src/server.js` | the HTTP server, the wait for the model, the calls to Ollama and to SigLIP 2's program |
+| `src/judge.js` | the question to the model about a picture to check, and the reading of its answer |
+| `src/keepers.js` | the two questions to the model about keepers, and the reading of its answers |
 | `src/settings.js` | the settings and the reading of `rules.txt` |
+| `siglip/server.js` | SigLIP 2's program: the numbers of a picture or of a few words |
+| `siglip/package.json`, `siglip/package-lock.json` | its three packages, each with its version and check number |
 | `network/aiserver.env` | the settings on `ai1`, committed, nothing secret |
-| `deploy/aiserver.service` | the unit |
+| `deploy/aiserver.service` | the unit of the program of `src/` |
+| `deploy/siglip.service` | the unit of SigLIP 2's program |
 | `deploy/ollama-override.conf` | Ollama's four settings |
-| `scripts/install-system-files.sh` | puts both in place and restarts |
+| `scripts/install-siglip.sh` | brings SigLIP 2's packages and the model's four files, each held against its SHA-256 |
+| `scripts/install-system-files.sh` | puts Ollama's settings and the two units in place and restarts |
 | `scripts/private-network.sh` | this machine's side of the private network; the same file as in `redrawsoftware` |
 | `scripts/add-peer-on-a-database-server.sh` | prod1, prod2 and prod3's side of it; the same file as in `redrawsoftware` |
 | `docs/schemas.md` | an old paper, frozen: see the last part |
@@ -93,7 +155,10 @@ all. Nothing is installed for it, and it has no lock file.
 | Route | Who may call it | What it does |
 | --- | --- | --- |
 | `POST /check-picture` | whoever reaches the port: on `ai1` the masterpod's three servers alone | Asks the model whether a rule applies to one JPEG, and answers pass, or stop with the rule's name. |
-| `GET /health` | the same | Says whether the model is loaded and can see pictures, and whether all of it is in the card's memory. |
+| `POST /describe-keeper` | the same | Has the model write tags and a text about one keeper's JPEG, and SigLIP 2 make the numbers of it. |
+| `POST /number-search-words` | the same | Has SigLIP 2 make the numbers of a search's words. The model is not asked. |
+| `POST /read-keepers` | the same | Has the model read the rows of up to 35 keepers and name the rows that fit a search's words. |
+| `GET /health` | the same | Says whether the model is loaded and can see pictures, whether all of it is in the card's memory, and whether SigLIP 2 answers. |
 
 The bodies and the answers:
 
@@ -108,7 +173,7 @@ POST /check-picture   body { "contentType": "image/jpeg", "image": "<the JPEG, b
 413 { "error": "too large" }
 404 { "error": "not found" }
 
-GET /health           200 { "status": "ok", "model": "<the model's tag>", "onCard": <true or false> }
+GET /health           200 { "status": "ok", "model": "<the model's tag>", "onCard": <true or false>, "siglip": <true or false> }
                       503 { "error": "model unavailable" }
 ```
 
@@ -116,7 +181,7 @@ GET /health           200 { "status": "ok", "model": "<the model's tag>", "onCar
 | --- | --- |
 | `200 pass` | the model's answer was exactly a pass |
 | `200 stop` | the model's answer was a stop that names one of the rules of `rules.txt`; `rule` is that name |
-| `503 busy` | as many pictures are at the model as may be: one that is judged and `WAITING` that wait |
+| `503 busy` | as many requests are at the model as may be: one in work and `WAITING` that wait; keepers and readings count with the pictures |
 | `503 model unavailable` | the last look after the model failed; or Ollama gave no answer within `CHECK_MS`, an error, or an answer that is not exactly one of the two forms |
 | `400 bad request` | the body is no JSON object, `contentType` is not `image/jpeg`, or `image` is not base64 in whole groups of four characters, no longer than the base64 of `MAX_IMAGE_BYTES` bytes, of bytes that begin as a JPEG does |
 | `413 too large` | the body is longer than the largest picture's base64 and 1,024 bytes of JSON around it. Answered without reading the rest; the connection is then closed |
@@ -133,7 +198,57 @@ to see pictures. `onCard` is true when Ollama reports the whole model in
 the card's memory. With `"onCard": false` pictures are still judged. It
 means that Ollama reports a part of the model outside the card's memory,
 where judging is slow, or that Ollama did not say where the model is
-(see "Ollama").
+(see "Ollama"). `siglip` is true when SigLIP 2's program answered the
+last look, which is taken every ten seconds. With `"siglip": false`
+pictures are still checked, and a keeper or a search's words are still
+sent to SigLIP 2's program: the look decides nothing.
+
+The three routes for keepers:
+
+```text
+POST /describe-keeper       body { "contentType": "image/jpeg", "image": "<the JPEG, base64>" }
+                            200 { "tags": ["<a tag>", ...], "text": "<a text>", "numbers": "<base64>" }
+
+POST /number-search-words   body { "words": "<what is looked for>" }
+                            200 { "numbers": "<base64>" }
+
+POST /read-keepers          body { "words": "<what is looked for>", "tags": ["<a tag the search names>", ...],
+                                   "rows": [ { "memberTags": ["<a tag>", ...], "tags": ["<a tag>", ...], "text": "<a text>" }, ... ] }
+                            200 { "fit": [<the place of a row, from 1>, ...] }
+
+503 { "error": "busy" }    503 { "error": "model unavailable" }    503 { "error": "numbers unavailable" }
+400 { "error": "bad request" }    413 { "error": "too large" }
+```
+
+`numbers` is the base64 of 4,608 bytes: 1,152 numbers of 32 bits each,
+the low byte first, brought to the length one. Two rows of numbers are
+close when the sum of their 1,152 products is large.
+
+| Answer | When |
+| --- | --- |
+| `200` with `tags`, `text`, `numbers` | the model's answer had its form, and SigLIP 2's program gave the numbers |
+| `200` with `numbers` | SigLIP 2's program gave the numbers of the words |
+| `200` with `fit` | the model's answer was a list of whole numbers; `fit` is empty when the model names no row |
+| `503 busy` | a keeper or a reading: the model's line is full. A search's words: seven searches' words are at SigLIP 2's program |
+| `503 model unavailable` | as for a picture to check; or the model's answer was cut or not in its form; or Ollama refused a request that does not fit into its tokens |
+| `503 numbers unavailable` | SigLIP 2's program gave no answer in time, an error, or no 1,152 numbers |
+| `400 bad request`, a keeper | the body is not as a picture to check must be; the picture is longer than 4,194,304 bytes, has more than 720 pixels a side, or cannot be read as a JPEG |
+| `503 model unavailable`, a keeper | also for a picture that cannot be read, when Ollama's own error for it comes before SigLIP 2's program has refused it |
+| `400 bad request`, words | `words` is no text of 1 to 1,000 characters, or holds only spaces |
+| `400 bad request`, a reading | `words` as above; more than 20 `tags` or one of more than 40 characters; no row or more than 35; or a row past its bound |
+| `413 too large` | a keeper: a body longer than the base64 of 4,194,304 bytes and 1,024 bytes around it; words or a reading: a body of more than 1,048,576 bytes |
+
+A row's bound: `memberTags` is a list of at most 10 texts of 1 to 40
+characters, `tags` a list of 1 to 12 texts of 1 to 60 characters, and
+`text` a text of 1 to 1,000 characters. They are the bounds of what a
+member can tag and of what the model's answer about a keeper can hold.
+A row's tags and text are held against their length alone.
+35 rows with every field at its bound are inside these bounds and far
+too long for the model: such a request is answered `503 model
+unavailable`. The caller keeps a reading short enough.
+
+How long each may take is in the settings: `KEEPER_MS`, `WORDS_MS` and
+`READ_MS`.
 
 The program has no login and no TLS. On the server it listens on the
 private network's address alone, and the machine's firewall lets the
@@ -156,9 +271,13 @@ the unit hands to node with `--env-file`. Nothing in it is secret.
 | `OLLAMA_URL` | `http://127.0.0.1:11434` | `http://127.0.0.1:11434` | Ollama on the same machine: plain HTTP, 127.0.0.1 and a port, nothing else. No other address is taken |
 | `OLLAMA_MODEL` | none | `gemma4:26b-a4b-it-qat` | the exact tag of the model. It has no default: a wrong model must never be asked by accident |
 | `MAX_IMAGE_BYTES` | `10485760` | `10485760` | the largest picture it takes, in bytes, 1 to 104857600 |
-| `WAITING` | `6` | `6` | how many pictures may wait for the model while one is judged, 1 to 500 |
-| `CHECK_MS` | `12000` | `12000` | how long the model gets for one picture, its wait included, in milliseconds, 500 to 600000 |
+| `WAITING` | `6` | `6` | how many requests may wait for the model while it works on one: pictures to check, keepers and readings together, 1 to 500 |
+| `CHECK_MS` | `12000` | `12000` | how long the model gets for one picture to check, its wait included, in milliseconds, 500 to 600000 |
 | `RULES_FILE` | the `rules.txt` of this repository | not set | the rules file |
+| `SIGLIP_URL` | `http://127.0.0.1:8444` | not set | SigLIP 2's program on the same machine: plain HTTP, 127.0.0.1 and a port, nothing else |
+| `KEEPER_MS` | `8000` | not set | how long the model's text and SigLIP 2's numbers for one keeper get, the wait for the model included, in milliseconds, 500 to 600000 |
+| `WORDS_MS` | `3000` | not set | how long SigLIP 2's program gets for the numbers of a search's words, in milliseconds, 100 to 600000 |
+| `READ_MS` | `8000` | not set | how long the model gets for one reading of keepers' rows, its wait included, in milliseconds, 500 to 600000 |
 
 A whole number is written in digits alone: no sign, no space, no zero in
 front.
@@ -168,6 +287,13 @@ front.
 does not hold the two against each other. On the server's first day a
 picture took 0.6 seconds, so the last of seven is answered after about
 four seconds, well inside the twelve.
+
+The line is one for all the work of the model. A keeper took 1.3
+seconds of the model on the server, and a reading as long. So a keeper
+that waits behind six others is not answered inside the eight seconds
+of `KEEPER_MS`: it is answered `503 model unavailable` when its time is
+over, not `busy`. `WAITING` also bounds how many searches' words may be
+at SigLIP 2's program at one time.
 
 ## The rules
 
@@ -196,17 +322,17 @@ How a rule is changed or added:
    line of the start, which names the rules in their order. A file that
    is wrong ends the start with a line that says what is wrong.
 3. Commit, and bring the commit to GitHub's `main`.
-4. On `ai1`, the line of "After a pull": a pull, and the install script,
-   which restarts the program. The program reads the rules at its start.
-   Right: `active`, and a line of the start that names the rules as the
-   file now has them. Ollama is not restarted, and the model stays
-   loaded.
+4. On `ai1`, the line of "After a pull": a pull, and the two install
+   scripts, the second of which restarts the two programs. Our program
+   reads the rules at its start. Right: `active` twice, and a line of
+   the start that names the rules as the file now has them. Ollama is
+   not restarted, and the model stays loaded.
 
 If the file on the server cannot be read, the program ends at its start
 and the unit starts it again every five seconds. The install script then
-prints `activating` or `failed` in the place of `active`, and the unit's
-journal (`journalctl -u aiserver`) holds the line that says what is
-wrong. Until the file is right, no picture can be checked. The script's
+prints `activating` or `failed` in the place of the second `active`, and
+the unit's journal (`journalctl -u aiserver`) holds the line that says
+what is wrong. Until the file is right, no picture can be checked. The script's
 part of this ran on a made-up machine, with a stand-in for systemd that
 says `activating`; what the unit does is read from the unit, not tried.
 
@@ -250,8 +376,8 @@ the install script puts in place as
 | Setting | What it does |
 | --- | --- |
 | `OLLAMA_NO_CLOUD=1` | nothing of a request leaves the machine |
-| `OLLAMA_CONTEXT_LENGTH=4096` | 4,096 tokens of context: the rules are about 330 and a picture under 500 |
-| `OLLAMA_NUM_PARALLEL=1` | one picture at a time |
+| `OLLAMA_CONTEXT_LENGTH=4096` | 4,096 tokens of context: the rules are about 330 and a picture under 500; a reading of 35 rows took up to 3,700 on the server |
+| `OLLAMA_NUM_PARALLEL=1` | one request at a time |
 | `OLLAMA_MAX_LOADED_MODELS=1` | one model in the card's memory |
 
 What the program asks of Ollama, and nothing else:
@@ -261,7 +387,7 @@ What the program asks of Ollama, and nothing else:
 | `POST /api/show` | every ten seconds | Ollama must say that the model can see pictures |
 | `POST /api/generate`, with no words and `keep_alive: -1` | every ten seconds | loads the model, or keeps it loaded |
 | `GET /api/ps` | every ten seconds | where the model is: all of it in the card's memory, or not |
-| `POST /api/chat` | for each picture | the question |
+| `POST /api/chat` | for each picture to check, each keeper and each reading | the question |
 
 On the first day, on the server itself: a picture was judged in 0.57 to
 0.59 seconds once the model was loaded. After a restart of the server a
@@ -270,10 +396,11 @@ very first load on the server took 48 seconds and the very first picture
 42 seconds more; neither came back after the restart, and why the first
 use was slow is not known.
 
-What a restart of `ai1` does. Ollama and the program start by
-themselves, and the program loads the model again. Until the model is
-loaded, a picture is refused as unavailable. Should `GET /health` ever
-say `"onCard":false` after a restart, Ollama started before the card's
+What a restart of `ai1` does. Ollama and the two programs start by
+themselves. Our program has Ollama load the model again, and SigLIP 2's
+program loads its own. Until the model is loaded, a picture is refused
+as unavailable. Should `GET /health` ever say `"onCard":false` after a
+restart, Ollama started before the card's
 driver was ready. On the one restart of the first day that did not
 happen. The cure is then `systemctl restart ollama` on `ai1` (not
 tried).
@@ -287,9 +414,79 @@ Ollama the first picture may be slow once, as the very first picture on
 the server was: it is then refused as unavailable, and the next ones are
 judged.
 
+## SigLIP 2
+
+SigLIP 2 is the model `siglip2-so400m-patch14-384`. It makes 1,152
+numbers of a picture or of a text, in such a way that a picture is close
+to the words that say what it shows. A second small program runs it,
+`siglip/server.js`, on the processor: the graphics card is the other
+model's. Our program of `src/` is its only caller.
+
+```text
+POST /picture   body: the bytes of one JPEG, at most 720 pixels a side and 4,194,304 bytes
+POST /words     body { "words": "<a text of 1 to 1,000 characters>" }
+                200 { "numbers": "<base64 of 4,608 bytes>" }
+                400 { "error": "bad picture" }    400 { "error": "bad request" }    413 { "error": "too large" }
+GET /health     200 { "status": "ok" }
+```
+
+- It listens on 127.0.0.1 alone, by default on port 8444. No other
+  address can be set.
+- It loads the model at its start and listens when the model is loaded:
+  2.9 seconds on the server. With the model loaded it takes about 4.5
+  gigabytes of memory.
+- A picture is read by the one decoder for a JPEG; every other decoder
+  of the library is blocked. A damaged file, a file that is no JPEG and
+  a picture of more than 720 pixels a side are answered
+  `400 bad picture`. The picture is scaled to 384 by 384 pixels with no
+  regard to its shape.
+- A text is made lower case, cut into tokens, and the model reads its
+  first 64 tokens. The library that cuts a text keeps what it has cut,
+  to be faster the next time; the program throws that away after each
+  text.
+- It works on one thing at a time. The library runs the model on the
+  program's own thread, so while it works on a picture, about a second
+  on the server, it answers nothing, not even `GET /health`. A text is
+  taken before a picture that waits, so a search's words wait for one
+  picture at the most.
+- It keeps no picture and no words, and no word of either goes into its
+  log: a line at its start, and a line when a request failed inside it.
+
+It reads two settings. `SIGLIP_URL` is the one of the table above: the
+program takes its port from it. `SIGLIP_MODEL_DIR` is the folder with
+the model's files, by default `/opt/aiserver/siglip-model`. On `ai1` its
+unit gives it neither, so it listens on port 8444, and
+`scripts/install-system-files.sh` asks that port by its number. A line
+`SIGLIP_URL` in `network/aiserver.env` would move our program alone.
+
+The model's files are no part of this repository. They are four files
+of the repository `onnx-community/siglip2-so400m-patch14-384-ONNX` at
+Hugging Face, the model in the form that the program's library runs, at
+one fixed revision, 4.5 GB together:
+
+| File | Bytes |
+| --- | --- |
+| `tokenizer.json` | 34,363,039 |
+| `onnx/vision_model.onnx` | 1,713,485,119 |
+| `onnx/text_model.onnx` | 599,026 |
+| `onnx/text_model.onnx_data` | 2,831,131,584 |
+
+`scripts/install-siglip.sh` fetches them and holds each against its
+SHA-256. The revision and the four check numbers stand in that script.
+A file takes its place only when all four are there with their right
+check numbers.
+
+The three packages are `onnxruntime-node` 1.31.1, which runs the model,
+`sharp` 0.35.6, which reads the picture, and `@huggingface/tokenizers`
+0.2.0, which cuts a text into tokens. `siglip/package-lock.json` names
+each of them, and every package they bring, with its version and check
+number. They are installed with `npm ci --ignore-scripts`: exactly what
+the lock file names, and no install script of a package is run.
+
 ## Running it on this machine
 
-Node.js 24. Nothing is installed: the program has no package.
+Node.js 24. For the program of `src/` nothing is installed: it has no
+package.
 
 The program needs an Ollama on this machine, on 127.0.0.1 port 11434,
 that holds a model which can see pictures. `OLLAMA_MODEL` names that
@@ -301,15 +498,19 @@ OLLAMA_MODEL=gemma4:12b-it-qat npm start
 ```
 
 After two lines of npm's own, the window prints the program's line, and
-the program then listens on this machine alone. A second line follows
-when the model is loaded:
+the program then listens on this machine alone. Two more lines follow,
+one about SigLIP 2's program and one when the model is loaded:
 
 ```text
-aiserversoftware listening on 127.0.0.1:8443; Ollama at http://127.0.0.1:11434; model gemma4:12b-it-qat; rules: sexual, violence, hate, monarchy; 6 may wait, 12000 ms each
+aiserversoftware listening on 127.0.0.1:8443; Ollama at http://127.0.0.1:11434; model gemma4:12b-it-qat; rules: sexual, violence, hate, monarchy; 6 may wait, 12000 ms each; SigLIP 2 at http://127.0.0.1:8444; a keeper 8000 ms, a search's words 3000 ms, a reading 8000 ms
+SigLIP 2 at http://127.0.0.1:8444 does not answer: no answer (ECONNREFUSED)
 model gemma4:12b-it-qat loaded: all of it on the card
 ```
 
-With no Ollama on this machine the second line reads
+The line about SigLIP 2 reads so while its program does not run on this
+machine: see below. A picture is checked all the same.
+
+With no Ollama on this machine the model's line reads
 `model gemma4:12b-it-qat not loaded: no answer (ECONNREFUSED)`, the
 program goes on running, and every picture is answered
 `{"error":"model unavailable"}`. When Ollama listens on another port,
@@ -335,8 +536,32 @@ is taken: a PNG or a WebP is answered `{"error":"bad request"}`.
 curl -s http://127.0.0.1:8443/health; echo
 ```
 
-answers `{"status":"ok","model":"gemma4:12b-it-qat","onCard":true}` once
-the model is loaded, and `{"error":"model unavailable"}` before.
+answers `{"status":"ok","model":"gemma4:12b-it-qat","onCard":true,"siglip":false}`
+once the model is loaded, and `{"error":"model unavailable"}` before.
+
+SigLIP 2's program needs its three packages, and the model's four files
+in a folder of this machine: `tokenizer.json`, and in a folder `onnx`
+the three others. Each is fetched from the address that
+`scripts/install-siglip.sh` names, with the file's name behind it. From
+the folder `siglip`, with that folder's path in the place of `FOLDER`:
+
+```bash
+npm ci --ignore-scripts && SIGLIP_MODEL_DIR=FOLDER npm start
+```
+
+After the lines of npm it prints, when the model is loaded, a line such
+as `siglip listening on 127.0.0.1:8444; the model of FOLDER loaded in
+5298 ms`. Within ten seconds the first window prints
+`SigLIP 2 at http://127.0.0.1:8444 answers`. In a third window, this
+line prints the numbers of two words as 6,144 characters:
+
+```bash
+curl -s -H 'content-type: application/json' -d '{"words":"a cat"}' http://127.0.0.1:8444/words; echo
+```
+
+A keeper is sent as a picture to check is: the line with `picture.jpg`
+above, with `/describe-keeper` in the place of `/check-picture`. The
+picture has at most 720 pixels a side.
 
 ## The server
 
@@ -354,32 +579,50 @@ address 10.11.0.51. On the server:
   whose home is `/opt/aiserver` and who cannot log in.
 - The settings are the committed file `network/aiserver.env`. Nothing in
   it is secret, and no `.env` exists on the server.
-- One unit, `deploy/aiserver.service`. It runs
+- Two units. `deploy/aiserver.service` runs
   `node --env-file=network/aiserver.env src/server.js` as the user
   `aiserver`, after the private network and after Ollama, and starts it
   again five seconds after it ends. The program may take one gigabyte of
   memory, none of the swap and 256 tasks. It sees the system's folders
-  as read-only. It may talk to 127.0.0.1, which is Ollama, and to
-  10.11.0.11, 10.11.0.12 and 10.11.0.13, and to nothing else.
+  as read-only. It may talk to 127.0.0.1, which is Ollama and SigLIP 2's
+  program, and to 10.11.0.11, 10.11.0.12 and 10.11.0.13, and to nothing
+  else.
+- `deploy/siglip.service` runs `node server.js` in the folder `siglip`
+  as the same user, with no settings file, and starts it again five
+  seconds after it ends. The program may take six gigabytes of memory,
+  none of the swap and 256 tasks. It sees the system's folders as
+  read-only and no device, so it has no graphics card. It may talk to
+  127.0.0.1 and to nothing else.
+- SigLIP 2's packages lie in `siglip/node_modules`, and the model's four
+  files in `/opt/aiserver/siglip-model`, outside the repository; both
+  belong to the user `aiserver`. `scripts/install-siglip.sh`, run as
+  root, brings them. It installs the packages anew only when the lock
+  file has changed, and it fetches a file of the model only when the
+  file is not there with its right SHA-256, which it works out at every
+  run. It restarts nothing.
 - Ollama's four settings, `deploy/ollama-override.conf` (see "Ollama").
 - The program listens on 10.11.0.51, port 8443, plain HTTP. The firewall
   lets that port in on `wg0` from those three addresses only. From
   outside, the machine answers SSH, by key, and the private network's
-  own port, 51820. Ollama listens on 127.0.0.1 alone.
+  own port, 51820. Ollama listens on 127.0.0.1 alone, and so does
+  SigLIP 2's program, on port 8444.
 - `ai1` is a peer of prod1, prod2 and prod3 and of nobody else.
   `scripts/private-network.sh` is this machine's side of that.
   `scripts/add-peer-on-a-database-server.sh` runs on each of the three:
   it adds this machine to the running network and restarts nothing.
 - `scripts/install-system-files.sh`, run as root, puts Ollama's settings
-  and the unit in place and restarts the program. It restarts Ollama
-  only when its settings changed, because a restart unloads the model.
-  It runs at the set-up and again after every pull.
-- The machine keeps the model's file and no picture. This program writes
-  no file, and its log holds at most one line a picture, with no picture
-  and nothing of who sent it. What Ollama's own journal holds on the
-  server was not looked at; on the planning's Mac its log held times and
-  counts for each request, and no word of the rules, of an answer or of
-  a picture.
+  and the two units in place and restarts the two programs: SigLIP 2's
+  first, and ours when SigLIP 2's answers, or after a minute with a line
+  that says that it does not. It restarts Ollama only when its settings
+  changed, because a restart unloads the model. It stops when SigLIP 2
+  is not installed. It runs at the set-up and again after every pull,
+  after `scripts/install-siglip.sh`.
+- The machine keeps the two models' files and no picture. Neither
+  program writes a file. The log holds at most one line a request, with
+  no picture, no word of a search or of a row, and nothing of who sent
+  it. What Ollama's own journal holds on the server was not looked at;
+  on the planning's Mac its log held times and counts for each request,
+  and no word of the rules, of an answer or of a picture.
 
 The set-up is ten steps, from the server as its first day left it to the
 look from prod1 and a restart. The user runs every line, from a Terminal
@@ -402,8 +645,9 @@ A line that is typed on prod1, prod2 or prod3 asks for that server's
 admin password. Paste back only when a step prints something else than
 its "Right".
 
-Every line of this walk has run on the real machines once: it is how
-`ai1` was set up.
+Every line of this walk has run on the real machines once, as it stood
+then: it is how `ai1` was set up. Step 8 has gained the install of
+SigLIP 2 afterwards, which comes to `ai1` by the line of "After a pull".
 
 Five steps of the walk name a step of the walk of `redraw1`. That is the
 walk of the other server of the picture check, which the README of
@@ -468,8 +712,8 @@ apt-get install -y ufw git && { echo 'PasswordAuthentication no'; echo 'KbdInter
 curl -fsSL https://deb.nodesource.com/setup_24.x -o /tmp/nodesource-setup.sh && bash /tmp/nodesource-setup.sh && apt-get install -y nodejs && apt-mark hold nodejs && node -v
 ```
 
-4. The program's user and the code. It has no package. Right: `Cloning into` and
-   the commit of `main`.
+4. The program's user and the code. Right: `Cloning into` and the commit of
+   `main`.
 
 ```text
 useradd --system --create-home --home-dir /opt/aiserver --shell /usr/sbin/nologin aiserver && chmod 755 /opt/aiserver && runuser -l aiserver -s /bin/bash -c 'git clone https://github.com/Anosphere/aiserversoftware.git /opt/aiserver/aiserversoftware && cd /opt/aiserver/aiserversoftware && git log --oneline -1'
@@ -497,18 +741,22 @@ ssh -G prod1 | grep -i '^hostname '; ssh -t prod1 'sudo wg show wg0 public-key; 
 cd /opt/aiserver/aiserversoftware && sh scripts/private-network.sh join 10.11.0.51 PROD1ADDRESS PROD1KEY PROD2ADDRESS PROD2KEY PROD3ADDRESS PROD3KEY
 ```
 
-8. Ollama's settings and the program. The first time it says that Ollama was
-   restarted. Right: `active`, a line that begins `aiserversoftware listening on
-   10.11.0.51:8443`, and after the wait a line that begins `model
+8. SigLIP 2, Ollama's settings and the two programs. The first time it installs
+   SigLIP 2's packages, fetches the model's four files, 4.5 GB, and says that
+   Ollama was restarted. Right: `SigLIP 2 is installed`, then `active` twice, a
+   line that begins `siglip listening on 127.0.0.1:8444`, a line that begins
+   `aiserversoftware listening on 10.11.0.51:8443`, the line `SigLIP 2 at
+   http://127.0.0.1:8444 answers`, and after the wait a line that begins `model
    gemma4:26b-a4b-it-qat loaded: all of it on the card`. The wait is 75 seconds:
    on the first day a load took 15 seconds, and the very first one 48.
 
 ```text
-cd /opt/aiserver/aiserversoftware && sh scripts/install-system-files.sh && sleep 75 && journalctl -u aiserver -n 3 --no-pager -o cat
+cd /opt/aiserver/aiserversoftware && sh scripts/install-siglip.sh && sh scripts/install-system-files.sh && sleep 75 && journalctl -u aiserver -n 3 --no-pager -o cat
 ```
 
 9. The Mac's own window. The look from prod1, and the look from outside. Right:
-   `{"status":"ok","model":"gemma4:26b-a4b-it-qat","onCard":true}`, then `closed`.
+   `{"status":"ok","model":"gemma4:26b-a4b-it-qat","onCard":true,"siglip":true}`,
+   then `closed`.
 
 ```text
 ssh prod1 'curl -s -m 5 http://10.11.0.51:8443/health; echo'; nc -z -G 3 ADDRESS 8443 && echo OPEN || echo closed
@@ -520,15 +768,20 @@ ssh prod1 'curl -s -m 5 http://10.11.0.51:8443/health; echo'; nc -z -G 3 ADDRESS
 ## After a pull
 
 On `ai1`, as root. The line pulls as the user `aiserver` and runs the
-install script again, which restarts the program. There is no package to
-install. Right at its end: `Ollama's settings are as they were`, unless
-the pull changed them; then `active`, and a line that begins
-`aiserversoftware listening on 10.11.0.51:8443` and names the rules.
-Ollama is not restarted then and keeps the model loaded, so the
-program's first look finds it.
+two install scripts again. The first leaves SigLIP 2's packages alone
+unless the pull changed the lock file, works out the SHA-256 of the
+model's four files, which takes some seconds, and fetches none that is
+right. The second restarts the two programs. Right at its end: `SigLIP 2
+is installed`; `Ollama's settings are as they were`, unless the pull
+changed them; then `active` twice, a line that begins `siglip listening
+on 127.0.0.1:8444`, a line that begins `aiserversoftware listening on
+10.11.0.51:8443` and names the rules, and the line `SigLIP 2 at
+http://127.0.0.1:8444 answers`. Ollama is not restarted then and keeps
+the model loaded, so the program's first look finds it. While our
+program restarts, a few seconds, a picture to check is refused.
 
 ```text
-runuser -l aiserver -s /bin/bash -c 'cd /opt/aiserver/aiserversoftware && git pull --ff-only' && cd /opt/aiserver/aiserversoftware && sh scripts/install-system-files.sh
+runuser -l aiserver -s /bin/bash -c 'cd /opt/aiserver/aiserversoftware && git pull --ff-only' && cd /opt/aiserver/aiserversoftware && sh scripts/install-siglip.sh && sh scripts/install-system-files.sh
 ```
 
 ## Old papers
@@ -538,4 +791,6 @@ settings, the rules, Ollama, the server's files, and the notes of the
 build. It is frozen: nothing is added to it, and where it and the code
 differ, the code is right. The plan that this repository was built from
 is `forclaude/image-scanner-plan-1.md`, beside the repositories: it
-tells why the picture check is built the way it is.
+tells why the picture check is built the way it is. The plan of the
+three routes for keepers and of SigLIP 2's program is
+`forclaude/keepers-plan-1.md`, in the same place.
