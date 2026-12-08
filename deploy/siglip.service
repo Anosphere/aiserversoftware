@@ -1,0 +1,37 @@
+# siglip.service: how the system starts SigLIP 2's program on ai1 and keeps
+# it running. Installed as /etc/systemd/system/siglip.service by
+# scripts/install-system-files.sh. It holds no secret.
+
+[Unit]
+Description=siglip: makes the numbers of a picture or of a few words
+
+[Service]
+# The program runs as the user aiserver, who owns the code, the packages and
+# the model's files.
+User=aiserver
+WorkingDirectory=/opt/aiserver/aiserversoftware/siglip
+ExecStart=/usr/bin/node server.js
+# A program that ends is started again five seconds later.
+Restart=always
+RestartSec=5
+# The most it may take of the machine. With the model loaded the program
+# takes about 4.5 gigabytes of memory; it is ended at six.
+MemoryMax=6G
+MemorySwapMax=0
+TasksMax=256
+# The program writes no file. It sees the system's folders as read-only,
+# sees no home folder and no device, has a /tmp of its own, and can gain no
+# right that the user aiserver has not. With no device it has no graphics
+# card: the model runs on the processor.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+# It listens on 127.0.0.1 alone and may talk to this machine, and to nothing
+# else.
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1
+
+[Install]
+WantedBy=multi-user.target

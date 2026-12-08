@@ -20,8 +20,8 @@ function address(name, fallback) {
   return value;
 }
 
-/** Ollama's address: plain HTTP on 127.0.0.1 and a port, nothing else. */
-function ollamaUrl(name, fallback) {
+/** The address of a program on this same machine, Ollama or SigLIP 2's: plain HTTP on 127.0.0.1 and a port, nothing else. */
+function localUrl(name, fallback) {
   const value = process.env[name];
   if (value === undefined || value.trim() === '') return fallback;
   const found = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{1,4})$/.exec(value.trim());
@@ -69,14 +69,26 @@ export const settings = Object.freeze({
   host: address('LISTEN_HOST', '127.0.0.1'),
   port: integer('PORT', 8443, 1, 65535),
   // Ollama on this same machine, and the exact tag of the model.
-  ollamaUrl: ollamaUrl('OLLAMA_URL', 'http://127.0.0.1:11434'),
+  ollamaUrl: localUrl('OLLAMA_URL', 'http://127.0.0.1:11434'),
   model: model('OLLAMA_MODEL'),
-  // The largest picture it takes, how many pictures may wait for the model,
-  // and how long the model gets for one picture, its wait included, in
+  // SigLIP 2's program on this same machine, which makes the numbers of a
+  // keeper's picture and of a search's words.
+  siglipUrl: localUrl('SIGLIP_URL', 'http://127.0.0.1:8444'),
+  // The largest picture it takes, how many requests may wait for the model
+  // (pictures to check, keepers and readings wait in one line), and how
+  // long the model gets for one picture to check, its wait included, in
   // milliseconds. A picture that waits behind WAITING others must still be
   // answered inside CHECK_MS, so the two are set together.
   maxImageBytes: integer('MAX_IMAGE_BYTES', 10_485_760, 1, 104_857_600),
   waiting: integer('WAITING', 6, 1, 500),
   checkMs: integer('CHECK_MS', 12_000, 500, 600_000),
+  // How long the three kinds of work on keepers get, in milliseconds: the
+  // model's text and SigLIP 2's numbers for one keeper, SigLIP 2's numbers
+  // for a search's words, and the model's reading of keepers' rows. A
+  // keeper and a reading wait for the model in the line of the pictures
+  // that are checked, and that wait is inside their time.
+  keeperMs: integer('KEEPER_MS', 8_000, 500, 600_000),
+  wordsMs: integer('WORDS_MS', 3_000, 100, 600_000),
+  readMs: integer('READ_MS', 8_000, 500, 600_000),
   rules: readRules(process.env.RULES_FILE || fileURLToPath(new URL('../rules.txt', import.meta.url))),
 });
