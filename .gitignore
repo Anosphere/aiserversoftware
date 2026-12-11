@@ -2,3 +2,4 @@
 .env
 .DS_Store
 /siglip/node_modules
+/documents/node_modules

@@ -20,7 +20,7 @@ function address(name, fallback) {
   return value;
 }
 
-/** The address of a program on this same machine, Ollama or SigLIP 2's: plain HTTP on 127.0.0.1 and a port, nothing else. */
+/** The address of a program on this same machine, Ollama, SigLIP 2's or the builder: plain HTTP on 127.0.0.1 and a port, nothing else. */
 function localUrl(name, fallback) {
   const value = process.env[name];
   if (value === undefined || value.trim() === '') return fallback;
@@ -90,5 +90,15 @@ export const settings = Object.freeze({
   keeperMs: integer('KEEPER_MS', 8_000, 500, 600_000),
   wordsMs: integer('WORDS_MS', 3_000, 100, 600_000),
   readMs: integer('READ_MS', 8_000, 500, 600_000),
+  // The builder on this same machine (documents/), which checks the layout
+  // of a document and builds a document's Word file. How many requests may
+  // wait for it while it works on one, and how long it gets for a check
+  // and for a build, the wait included, in milliseconds. The builder ends
+  // a build of its own after ten seconds, so BUILD_MS leaves the rest for
+  // the wait.
+  documentsUrl: localUrl('DOCUMENTS_URL', 'http://127.0.0.1:8445'),
+  documentsWaiting: integer('DOCUMENTS_WAITING', 4, 1, 500),
+  checkLayoutMs: integer('CHECK_LAYOUT_MS', 5_000, 100, 600_000),
+  buildMs: integer('BUILD_MS', 15_000, 500, 600_000),
   rules: readRules(process.env.RULES_FILE || fileURLToPath(new URL('../rules.txt', import.meta.url))),
 });
