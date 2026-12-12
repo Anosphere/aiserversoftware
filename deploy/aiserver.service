@@ -19,7 +19,7 @@ Restart=always
 RestartSec=5
 # The most it may take of the machine. The model is Ollama's, not this
 # program's.
-MemoryMax=1G
+MemoryMax=8G
 MemorySwapMax=0
 TasksMax=256
 # The program writes no file. It sees the system's folders as read-only,

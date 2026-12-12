@@ -1,0 +1,19 @@
+{
+  "name": "aiserversoftware-documents",
+  "version": "0.1.0",
+  "description": "The builder: checks a document's layout, fills it, and builds its Word file",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "docx": "9.16.2",
+    "parse5": "8.1.1"
+  }
+}
